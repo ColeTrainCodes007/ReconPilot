@@ -40,30 +40,34 @@ pip install -r requirements.txt
 ## Quickstart
 
 ```bash
-# Define what you're authorized to test
-cp scope.yaml.example scope.yaml   # then edit
+# Define what YOU are authorized to test (this file is gitignored, never shared)
+cp scope.yaml.example scope.yaml   # then edit in your authorized targets
 
-python main.py --help              # usage + disclaimer
-python main.py passive example.com # OSINT (Phase 1)
-python main.py active  example.com # scope-enforced scan (Phase 2)
-python main.py full    example.com # full pipeline + report (Phase 4)
+python main.py --help                # usage + disclaimer
+python main.py passive <your-target> # OSINT (Phase 1)
+python main.py active  <your-target> # scope-enforced scan (Phase 2)
+python main.py full    <your-target> # full pipeline + report (Phase 4)
 ```
 
 ## Scope enforcement (`scope.yaml`)
 
+ReconPilot ships **no** targets. You copy `scope.yaml.example` to `scope.yaml`
+and declare your own authorized scope. The real `scope.yaml` is gitignored so an
+engagement's scope never leaks into the repo.
+
 ```yaml
 authorized_targets:
-  - dualitygaming.net
-  - "192.168.1.0/24"
+  - example.com         # a domain (matches it and its subdomains)
+  - "203.0.113.0/24"    # a CIDR network
 engagement:
-  name: "Portfolio demo"
-  authorized_by: "Self-owned asset"
-  date: "2026-06-18"
+  name: "Your engagement name"
+  authorized_by: "Who authorized this"
+  date: "YYYY-MM-DD"
 ```
 
-Targets may be domains (matched exactly or as parent of a subdomain) or
-IP networks in CIDR notation. An active run against anything outside this list
-aborts with a clear message and a non-zero exit code.
+Targets may be domains (matched exactly or as parent of a subdomain), single
+IPs, or networks in CIDR notation. An active run against anything outside this
+list aborts with a clear message and a non-zero exit code.
 
 ## Architecture
 

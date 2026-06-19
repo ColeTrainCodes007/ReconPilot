@@ -4,6 +4,10 @@ __pycache__/
 venv/
 env/
 .env
+
+# Per-engagement scope is never committed — only scope.yaml.example ships.
+scope.yaml
+
 output/*.json
 output/*.html
 output/*.pdf

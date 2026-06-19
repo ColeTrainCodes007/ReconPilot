@@ -1,7 +1,0 @@
-authorized_targets:
-  - dualitygaming.net
-  - "192.168.1.0/24"
-engagement:
-  name: "Portfolio demo"
-  authorized_by: "Self-owned asset"
-  date: "2026-06-18"

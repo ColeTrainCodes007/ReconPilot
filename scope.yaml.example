@@ -1,7 +1,16 @@
+# Copy this file to scope.yaml and list ONLY assets you own or have explicit
+# written permission to test. Active modules refuse any target not listed here.
+#
+# Targets may be:
+#   - a domain      (matched exactly and as a parent of subdomains)
+#   - an IP address
+#   - a CIDR network (e.g. 10.0.0.0/24)
+
 authorized_targets:
-  - dualitygaming.net
-  - "192.168.1.0/24"
+  - example.com
+  - "203.0.113.0/24"   # TEST-NET-3, safe placeholder — replace with your scope
+
 engagement:
-  name: "Portfolio demo"
-  authorized_by: "Self-owned asset"
-  date: "2026-06-18"
+  name: "REPLACE — engagement name"
+  authorized_by: "REPLACE — who authorized this (client/self/owner)"
+  date: "YYYY-MM-DD"
