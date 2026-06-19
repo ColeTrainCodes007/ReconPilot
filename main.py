@@ -18,6 +18,7 @@ from core.results import Result
 from core.scope import ScopeError
 from modules.active import banner, httptech, portscan, resolver
 from modules.passive import crtsh, dns_recon, shodan, whois
+from modules.report import html_out, json_out
 
 PASSIVE_MODULES = (crtsh, dns_recon, whois, shodan)
 # Order matters: resolver + portscan run first; portscan populates
@@ -46,6 +47,16 @@ def _load(scope_file: str) -> Config:
     except ConfigError as exc:
         console.print(f"[bold red]Config error:[/bold red] {exc}")
         raise typer.Exit(code=2)
+
+
+def _emit_reports(
+    results: list[Result], target: str, config: Config, output_dir: str
+) -> None:
+    """Write JSON + HTML reports and print their paths."""
+    json_path = json_out.write_json(results, target, config, output_dir)
+    html_path = html_out.write_html(results, target, config, output_dir)
+    console.print(f"[green]JSON report:[/green] {json_path}")
+    console.print(f"[green]HTML report:[/green] {html_path}")
 
 
 def _enforce(config: Config, target: str) -> None:
@@ -83,6 +94,8 @@ async def _run_passive(target: str, config: Config) -> list[Result]:
 def passive(
     target: str = typer.Argument(..., help="Domain to gather OSINT on."),
     scope_file: str = typer.Option("scope.yaml", "--scope", help="Scope file."),
+    report: bool = typer.Option(False, "--report", help="Write JSON + HTML reports."),
+    output_dir: str = typer.Option("output", "--output-dir", help="Report directory."),
 ) -> None:
     """Run passive OSINT (no packets to the target). [Phase 1]"""
     config = _load(scope_file)
@@ -96,6 +109,8 @@ def passive(
     with console.status("[cyan]Querying crt.sh, DNS, WHOIS…[/cyan]"):
         results = asyncio.run(_run_passive(target, config))
     render_results(results, console)
+    if report:
+        _emit_reports(results, target, config, output_dir)
 
 
 async def _gather(modules, target: str, config: Config) -> list[Result]:
@@ -149,6 +164,8 @@ def active(
     ),
     timeout: float = typer.Option(3.0, "--timeout", help="Per-connection timeout (s)."),
     concurrency: int = typer.Option(100, "--concurrency", help="Max concurrent connects."),
+    report: bool = typer.Option(False, "--report", help="Write JSON + HTML reports."),
+    output_dir: str = typer.Option("output", "--output-dir", help="Report directory."),
 ) -> None:
     """Run active recon (touches the target). Scope-enforced. [Phase 2]"""
     config = _load(scope_file)
@@ -161,6 +178,8 @@ def active(
     with console.status("[cyan]Resolving, scanning ports, grabbing banners…[/cyan]"):
         results = asyncio.run(_run_active(target, config))
     render_results(results, console)
+    if report:
+        _emit_reports(results, target, config, output_dir)
 
 
 @app.command()
