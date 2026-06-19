@@ -29,9 +29,15 @@ class Config:
     engagement: dict[str, Any] = field(default_factory=dict)
     shodan_api_key: str | None = None
 
-    # Scan tuning — sane defaults, overridable by CLI flags later.
+    # Scan tuning — sane defaults, overridable by CLI flags.
     timeout: float = 3.0
     concurrency: int = 100
+
+    # Scan state shared across the chained active modules. ``ports`` is the
+    # set to scan (None = module default); ``open_ports`` is populated by the
+    # port scanner so banner/httptech know where to look.
+    ports: list[int] | None = None
+    open_ports: list[int] = field(default_factory=list)
 
     @property
     def has_shodan(self) -> bool:

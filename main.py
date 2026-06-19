@@ -16,9 +16,12 @@ from core.config import Config, ConfigError, load_config
 from core.display import render_results
 from core.results import Result
 from core.scope import ScopeError
+from modules.active import banner, httptech, portscan, resolver
 from modules.passive import crtsh, dns_recon, shodan, whois
 
 PASSIVE_MODULES = (crtsh, dns_recon, whois, shodan)
+# Order matters: resolver + portscan run first; portscan populates
+# config.open_ports, which banner and httptech then consume.
 
 DISCLAIMER = (
     "AUTHORIZATION REQUIRED: Only run ReconPilot against assets you own or "
@@ -95,18 +98,69 @@ def passive(
     render_results(results, console)
 
 
+async def _gather(modules, target: str, config: Config) -> list[Result]:
+    """Run a set of modules concurrently, warning (not crashing) on failures."""
+    outcomes = await asyncio.gather(
+        *(m.run(target, config) for m in modules), return_exceptions=True
+    )
+    results: list[Result] = []
+    for module, outcome in zip(modules, outcomes):
+        if isinstance(outcome, Exception):
+            console.print(
+                f"[yellow]Warning:[/yellow] {module.__name__} failed: {outcome}"
+            )
+            continue
+        results.extend(outcome)
+    return results
+
+
+async def _run_active(target: str, config: Config) -> list[Result]:
+    """Resolve + scan, then banner/fingerprint the discovered open ports."""
+    results = await _gather((resolver, portscan), target, config)
+    # banner + httptech depend on config.open_ports set by the port scan.
+    results += await _gather((banner, httptech), target, config)
+    return results
+
+
+def _apply_scan_flags(config: Config, ports: str | None, top: int | None,
+                      timeout: float, concurrency: int) -> None:
+    """Translate active-scan CLI flags onto the config, exiting on bad input."""
+    config.timeout = timeout
+    config.concurrency = concurrency
+    if ports is not None:
+        try:
+            config.ports = portscan.parse_ports(ports)
+        except ValueError as exc:
+            console.print(f"[bold red]Invalid --ports:[/bold red] {exc}")
+            raise typer.Exit(code=2)
+    elif top is not None:
+        config.ports = sorted(portscan.TOP_PORTS[:top])
+
+
 @app.command()
 def active(
     target: str = typer.Argument(..., help="In-scope host/IP to scan."),
     scope_file: str = typer.Option("scope.yaml", "--scope", help="Scope file."),
+    ports: str | None = typer.Option(
+        None, "--ports", help="Ports to scan, e.g. '22,80,443' or '1-1024'."
+    ),
+    top: int | None = typer.Option(
+        None, "--top", help="Scan the top N most common ports."
+    ),
+    timeout: float = typer.Option(3.0, "--timeout", help="Per-connection timeout (s)."),
+    concurrency: int = typer.Option(100, "--concurrency", help="Max concurrent connects."),
 ) -> None:
     """Run active recon (touches the target). Scope-enforced. [Phase 2]"""
     config = _load(scope_file)
     _enforce(config, target)
+    _apply_scan_flags(config, ports, top, timeout, concurrency)
+
     console.print(
-        f"[green]In scope.[/green] Active recon for [bold]{target}[/bold] "
-        "lands in Phase 2."
+        f"[green]In scope.[/green] Active recon on [bold]{target}[/bold]\n"
     )
+    with console.status("[cyan]Resolving, scanning ports, grabbing banners…[/cyan]"):
+        results = asyncio.run(_run_active(target, config))
+    render_results(results, console)
 
 
 @app.command()
