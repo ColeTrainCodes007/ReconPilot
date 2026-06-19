@@ -6,12 +6,19 @@ phases) the passive, active, and reporting modules.
 
 from __future__ import annotations
 
+import asyncio
+
 import typer
 from rich.console import Console
 from rich.panel import Panel
 
 from core.config import Config, ConfigError, load_config
+from core.display import render_results
+from core.results import Result
 from core.scope import ScopeError
+from modules.passive import crtsh, dns_recon, shodan, whois
+
+PASSIVE_MODULES = (crtsh, dns_recon, whois, shodan)
 
 DISCLAIMER = (
     "AUTHORIZATION REQUIRED: Only run ReconPilot against assets you own or "
@@ -53,6 +60,22 @@ def _enforce(config: Config, target: str) -> None:
         raise typer.Exit(code=3)
 
 
+async def _run_passive(target: str, config: Config) -> list[Result]:
+    """Run every passive module concurrently and flatten their results."""
+    tasks = [module.run(target, config) for module in PASSIVE_MODULES]
+    module_results = await asyncio.gather(*tasks, return_exceptions=True)
+
+    results: list[Result] = []
+    for module, outcome in zip(PASSIVE_MODULES, module_results):
+        if isinstance(outcome, Exception):
+            console.print(
+                f"[yellow]Warning:[/yellow] {module.__name__} failed: {outcome}"
+            )
+            continue
+        results.extend(outcome)
+    return results
+
+
 @app.command()
 def passive(
     target: str = typer.Argument(..., help="Domain to gather OSINT on."),
@@ -61,10 +84,15 @@ def passive(
     """Run passive OSINT (no packets to the target). [Phase 1]"""
     config = _load(scope_file)
     in_scope = config.scope.is_in_scope(target)
+    # Passive modules don't touch the target, so scope isn't enforced — but we
+    # log what was queried, per the authorization-first design.
     console.print(
-        f"[cyan]Passive recon[/cyan] queued for [bold]{target}[/bold] "
-        f"(in scope: {in_scope}). Passive modules land in Phase 1."
+        f"[cyan]Passive recon[/cyan] on [bold]{target}[/bold] "
+        f"(in declared scope: {in_scope})\n"
     )
+    with console.status("[cyan]Querying crt.sh, DNS, WHOIS…[/cyan]"):
+        results = asyncio.run(_run_passive(target, config))
+    render_results(results, console)
 
 
 @app.command()
